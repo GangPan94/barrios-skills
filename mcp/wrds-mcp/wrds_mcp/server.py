@@ -638,6 +638,8 @@ async def wrds_describe_table(params: DescribeTableInput, ctx: Context) -> str:
     try:
         count_df = await db.execute(count_sql, {"schema": params.library.lower(), "table": params.table.lower()})
         approx_rows = int(count_df.iloc[0]["approx_rows"]) if not count_df.empty else "unknown"
+        if approx_rows != "unknown" and approx_rows < 0:
+            approx_rows = "unknown"  # Postgres stores -1 when it has no estimate
     except Exception:
         approx_rows = "unknown"
 
@@ -650,7 +652,9 @@ async def wrds_describe_table(params: DescribeTableInput, ctx: Context) -> str:
     ]
     for _, row in cols.iterrows():
         dtype = row["data_type"]
-        if row["character_maximum_length"]:
+        # Numeric columns have no length; pandas turns that blank into NaN,
+        # which counts as true, so test for it explicitly.
+        if pd.notna(row["character_maximum_length"]):
             dtype += f"({int(row['character_maximum_length'])})"
         nullable = "Yes" if row["is_nullable"] == "YES" else "No"
         lines.append(f"| `{row['column_name']}` | {dtype} | {nullable} |")

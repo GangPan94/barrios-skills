@@ -4,6 +4,7 @@ set -euo pipefail
 RUN_DIR="${WRDS_TUNNEL_STATE_DIR:-$HOME/.wrds-tunnel}"
 PID_FILE="$RUN_DIR/daemon.pid"
 PORT="${WRDS_LOCAL_PORT:-49600}"
+READY_FILE="$RUN_DIR/daemon.ready"
 
 stopped=0
 
@@ -32,6 +33,8 @@ if [[ -n "$leftover" ]]; then
   echo "killing leftover tunnel_daemon.py pids: $leftover"
   kill $leftover 2>/dev/null || true
 fi
+
+rm -f "$READY_FILE"
 
 if nc -z -w 2 127.0.0.1 "$PORT" 2>/dev/null; then
   echo "WARNING: 127.0.0.1:$PORT still has a listener after kill." >&2

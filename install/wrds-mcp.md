@@ -66,6 +66,7 @@ WRDS requires Duo MFA. The tunnel daemon opens **one** SSH session; you approve 
 cd barrios-skills/mcp/wrds-mcp/tunnel
 bash tunnel_up.sh
 # Approve the Duo Push within ~30 seconds
+# -> "logged in to WRDS"
 # -> "tunnel up on 127.0.0.1:49600"
 ```
 
@@ -180,7 +181,7 @@ Pair with the [`wrds` skill](../skills/econometrics/wrds/SKILL.md) for Compustat
 |---------|-----|
 | `WRDS_USERNAME and WRDS_PASSWORD must be exported` | Export both before `tunnel_up.sh` |
 | `authentication failed` | Wrong username/password, or WRDS account inactive |
-| Duo not approved in time | Re-run `tunnel_up.sh` and approve faster |
+| Duo not approved in time, or `not logged in to WRDS` | `tunnel_down.sh`, then `tunnel_up.sh`, and approve the push |
 | `connection refused` on port 49600 | Run `tunnel_up.sh`; check `tunnel_status.sh` |
 | Port already in use | `tunnel_down.sh`, then `tunnel_up.sh` |
 | MCP works but queries return bad data | Use the wrds skill filter checklist (Compustat `indfmt`, CRSP share types, etc.) |

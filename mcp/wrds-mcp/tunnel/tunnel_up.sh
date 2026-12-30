@@ -30,6 +30,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 RUN_DIR="${WRDS_TUNNEL_STATE_DIR:-$HOME/.wrds-tunnel}"
 PID_FILE="$RUN_DIR/daemon.pid"
 LOG_FILE="$RUN_DIR/daemon.log"
+READY_FILE="$RUN_DIR/daemon.ready"
+
+# The daemon opens the port before the WRDS login, so an open port proves
+# nothing. It writes its PID to daemon.ready once the login goes through.
+logged_in() {
+  [[ -f "$READY_FILE" && -f "$PID_FILE" ]] &&
+    [[ "$(cat "$READY_FILE")" == "$(cat "$PID_FILE")" ]]
+}
 
 mkdir -p "$RUN_DIR"
 
@@ -99,8 +107,13 @@ fi
 # Already up?
 if nc -z -w 2 127.0.0.1 "$PORT" 2>/dev/null; then
   if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-    echo "tunnel already up on 127.0.0.1:$PORT (pid $(cat "$PID_FILE"))"
-    exit 0
+    if logged_in; then
+      echo "tunnel already up on 127.0.0.1:$PORT (pid $(cat "$PID_FILE"))"
+      exit 0
+    fi
+    echo "ERROR: the tunnel daemon is running but not logged in to WRDS." >&2
+    echo "       Approve the Duo push. If none came, run tunnel_down.sh, then tunnel_up.sh." >&2
+    exit 1
   fi
   echo "WARNING: 127.0.0.1:$PORT is in use but no daemon PID recorded." >&2
   echo "         Run tunnel_down.sh or pick another port via WRDS_LOCAL_PORT." >&2
@@ -117,14 +130,16 @@ echo "  python: $PYBIN"
 echo "  log: $LOG_FILE"
 echo "  approve Duo Push on your phone within ~30s"
 
-WRDS_LOCAL_PORT="$PORT" \
+rm -f "$READY_FILE"
+WRDS_LOCAL_PORT="$PORT" WRDS_TUNNEL_STATE_DIR="$RUN_DIR" \
   nohup "$PYBIN" "$HERE/tunnel_daemon.py" \
   >>"$LOG_FILE" 2>&1 &
 echo $! > "$PID_FILE"
 
-# Wait up to 45s for the forward to come up (Duo approval window).
+# Wait up to 45s for the WRDS login to go through (Duo approval window).
 for _ in $(seq 1 45); do
-  if nc -z -w 2 127.0.0.1 "$PORT" 2>/dev/null; then
+  if logged_in; then
+    echo "logged in to WRDS"
     echo "tunnel up on 127.0.0.1:$PORT (pid $(cat "$PID_FILE"))"
     exit 0
   fi
@@ -137,6 +152,8 @@ for _ in $(seq 1 45); do
   sleep 1
 done
 
-echo "ERROR: tunnel did not come up within 45s. Tail of log:" >&2
+echo "ERROR: not logged in to WRDS after 45s. Tail of log:" >&2
 tail -30 "$LOG_FILE" >&2 || true
+echo "The daemon is still trying, and each try can send another Duo push." >&2
+echo "Run tunnel_down.sh to stop it. Check your username and password, then run tunnel_up.sh again." >&2
 exit 1

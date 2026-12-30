@@ -24,6 +24,8 @@ Environment:
   WRDS_LOCAL_PORT         (default 49600)  local listen port
   WRDS_DUO_RESPONSE       (default 'push')  what to send to Duo prompt: 'push',
                                             'phone', or a numeric passcode
+  WRDS_TUNNEL_STATE_DIR   (default ~/.wrds-tunnel)  where daemon.ready is written;
+                                        the file exists only while logged in
   WRDS_MAX_RECONNECTS     (default 20)  hard cap on reconnect attempts before
                                         the daemon exits — prevents 3am Duo
                                         Push storms if WRDS auth keeps failing
@@ -57,6 +59,25 @@ DUO_KEYWORDS = (
 LOG_FORMAT = "[%(asctime)s] [%(levelname)s] %(message)s"
 logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, datefmt="%Y-%m-%d %H:%M:%S")
 log = logging.getLogger("tunnel_daemon")
+
+# The local port opens before the WRDS login, so an open port does not mean the
+# tunnel works. This file holds our PID while the login is good; tunnel_up.sh
+# and tunnel_status.sh read it.
+STATE_DIR = os.environ.get("WRDS_TUNNEL_STATE_DIR") or os.path.expanduser("~/.wrds-tunnel")
+READY_FILE = os.path.join(STATE_DIR, "daemon.ready")
+
+
+def mark_ready():
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(READY_FILE, "w") as f:
+        f.write(f"{os.getpid()}\n")
+
+
+def clear_ready():
+    try:
+        os.remove(READY_FILE)
+    except OSError:
+        pass
 
 
 class WRDSTunnel:
@@ -170,6 +191,7 @@ class WRDSTunnel:
 
     def shutdown(self):
         self.running = False
+        clear_ready()
         if self.server_socket is not None:
             try:
                 self.server_socket.close()
@@ -210,6 +232,7 @@ def main():
     #   (b) on auth failures, clients hitting 49600 fail fast with a connection
     #       error rather than hanging waiting for the listener to appear.
     tunnel.bind_local()
+    clear_ready()
 
     backoff = 5
     attempt = 0
@@ -223,12 +246,14 @@ def main():
         try:
             tunnel.authenticate()
             tunnel.running = True
+            mark_ready()
             backoff = 5  # reset on successful auth
             tunnel.accept_loop()
             log.warning("accept loop exited (transport dropped); will reconnect in %ds", backoff)
         except Exception as e:
             log.error("tunnel error on attempt %d/%d: %s", attempt, max_reconnects, e)
             log.warning("reconnecting in %ds (will trigger another Duo prompt)", backoff)
+        clear_ready()
         # Tear down transport but keep listening socket bound across reconnects.
         if tunnel.transport is not None:
             try:

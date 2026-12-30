@@ -128,6 +128,7 @@ export WRDS_PASSWORD="your_wrds_password"</code></pre>
 cd barrios-skills/mcp/wrds-mcp/tunnel
 bash tunnel_up.sh
 # Approve the Duo Push within ~30 seconds
+# -> "logged in to WRDS"
 # -> "tunnel up on 127.0.0.1:49600"</code></pre>
         <p>Verify the tunnel:</p>
         <pre><code>bash tunnel_status.sh</code></pre>
@@ -219,7 +220,7 @@ bash tunnel_up.sh
           <tbody>
             <tr><td><code>WRDS_USERNAME and WRDS_PASSWORD must be exported</code></td><td>Export both or <code>source ~/.wrds-mcp.env</code> before <code>tunnel_up.sh</code></td></tr>
             <tr><td><code>authentication failed</code></td><td>Check username/password; confirm WRDS account is active</td></tr>
-            <tr><td>Duo not approved in time</td><td>Re-run <code>tunnel_up.sh</code> and approve within ~30s</td></tr>
+            <tr><td>Duo not approved in time, or <code>not logged in to WRDS</code></td><td><code>tunnel_down.sh</code>, then <code>tunnel_up.sh</code>, and approve the push</td></tr>
             <tr><td><code>connection refused</code> on port 49600</td><td>Run <code>tunnel_up.sh</code>; check <code>tunnel_status.sh</code></td></tr>
             <tr><td>Port already in use</td><td><code>tunnel_down.sh</code>, then <code>tunnel_up.sh</code></td></tr>
             <tr><td>Bad query results</td><td>Use the wrds skill Compustat / CRSP filter checklist</td></tr>
